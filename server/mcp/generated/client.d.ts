@@ -72,11 +72,45 @@ interface Org {
   role: "owner" | "admin" | "member"
 }
 
+/** Quien está en la organización del token. */
+interface Member {
+  userId: string
+  login: string
+  name: string | null
+  avatarUrl: string | null
+  role: "owner" | "admin" | "member"
+  /** `github`: entró por el vínculo con una org de GitHub y el sync lo mantiene; `manual`: invitado o creador. */
+  source: "manual" | "github"
+  /** Fecha ISO 8601. */
+  joinedAt: string
+}
+
+/** Una invitación vigente de la organización. */
+interface Invitation {
+  id: string
+  login: string
+  role: "admin" | "member"
+  /** Login de quien invitó, si todavía existe. */
+  invitedBy: string | null
+  /** Fecha ISO 8601. */
+  createdAt: string
+  /** Fecha ISO 8601. */
+  expiresAt: string
+}
+
 declare const codemode: {
   checklist: {
     org: {
       /** La organización del token y el rol del usuario en ella. [checklist:read] */
       get(): Promise<Org>
+    }
+    members: {
+      /** Los miembros de la organización del token, con su rol y cómo entraron. Sirve para traducir los ids de `mentions` a un login. [checklist:read] */
+      list(): Promise<Member[]>
+    }
+    invitations: {
+      /** Las invitaciones vigentes de la organización del token. Solo para `owner` o `admin`: a los demás les responde `FORBIDDEN`. [checklist:read] */
+      list(): Promise<Invitation[]>
     }
     lists: {
       /** Las listas vivas, en orden. [checklist:read] */

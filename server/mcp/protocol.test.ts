@@ -218,6 +218,8 @@ describe('registry: operaciones', () => {
       return out as any
     }
     await call('org.get')
+    expect(await call('members.list')).toHaveLength(1)
+    expect(await call('invitations.list')).toEqual([])
     const l1 = await call('lists.create', { name: 'Uno' })
     const l2 = await call('lists.create', { name: 'Dos', afterId: null })
     await call('lists.get', { id: l1.id })

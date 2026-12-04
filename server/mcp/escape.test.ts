@@ -36,8 +36,10 @@ describe('Code Mode de mychecklist: tenencia y modos', () => {
     expect(r.body.ok).toBe(true)
     expect(r.body.result.keys.sort()).toEqual([
       'activity',
+      'invitations',
       'items',
       'lists',
+      'members',
       'org',
     ])
     // El nombre corto sigue siendo el mismo objeto (alias de compatibilidad, ADR 0010).

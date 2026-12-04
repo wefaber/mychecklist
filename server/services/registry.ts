@@ -10,6 +10,7 @@ import {
   type Scope,
 } from '@wefaber/codemode'
 import { DomainError } from '../errors'
+import type { InvitationRow, MemberRow } from '../db/members'
 import {
   createItem,
   deleteItem,
@@ -35,6 +36,7 @@ import {
   restoreList,
   type ListView,
 } from './lists'
+import { listInvitations, listMembers } from './members'
 import { getOrg, listActivity } from './orgs'
 import type { Caller, Deps } from './types'
 import { MAX_NAME, MAX_TEXT } from './validate'
@@ -165,8 +167,54 @@ const Org = Type.Object(
   { $id: 'Org', description: 'La organización del token.' },
 )
 
+const Member = Type.Object(
+  {
+    userId: Type.String(),
+    login: Type.String(),
+    name: Type.Union([Type.String(), Type.Null()]),
+    avatarUrl: Type.Union([Type.String(), Type.Null()]),
+    role: Type.Union([
+      Type.Literal('owner'),
+      Type.Literal('admin'),
+      Type.Literal('member'),
+    ]),
+    source: Type.Union([Type.Literal('manual'), Type.Literal('github')], {
+      description:
+        '`github`: entró por el vínculo con una org de GitHub y el sync lo mantiene; `manual`: invitado o creador.',
+    }),
+    joinedAt: Iso,
+  },
+  { $id: 'Member', description: 'Quien está en la organización del token.' },
+)
+
+const Invitation = Type.Object(
+  {
+    id: Type.String(),
+    login: Type.String(),
+    role: Type.Union([Type.Literal('admin'), Type.Literal('member')]),
+    invitedBy: Type.Union([Type.String(), Type.Null()], {
+      description: 'Login de quien invitó, si todavía existe.',
+    }),
+    createdAt: Iso,
+    expiresAt: Iso,
+  },
+  {
+    $id: 'Invitation',
+    description: 'Una invitación vigente de la organización.',
+  },
+)
+
 /** Los esquemas con nombre, para que el generador los emita una vez. */
-export const NAMED: TSchema[] = [List, MentionSchema, Item, Hit, Activity, Org]
+export const NAMED: TSchema[] = [
+  List,
+  MentionSchema,
+  Item,
+  Hit,
+  Activity,
+  Org,
+  Member,
+  Invitation,
+]
 
 /** Máximos por llamada de lectura (ADR 0007). */
 export const MAX_ITEMS_PER_READ = 500
@@ -200,6 +248,25 @@ const itemOut = (i: ItemView): Static<typeof Item> => ({
   createdAt: iso(i.createdAt),
   updatedAt: iso(i.updatedAt),
   mentions: i.mentions.map(mentionOut),
+})
+
+const memberOut = (m: MemberRow): Static<typeof Member> => ({
+  userId: m.userId,
+  login: m.login,
+  name: m.name,
+  avatarUrl: m.avatarUrl,
+  role: m.role,
+  source: m.source,
+  joinedAt: iso(m.joinedAt),
+})
+
+const invitationOut = (i: InvitationRow): Static<typeof Invitation> => ({
+  id: i.id,
+  login: i.login,
+  role: i.role,
+  invitedBy: i.invitedBy,
+  createdAt: iso(i.createdAt),
+  expiresAt: iso(i.expiresAt),
 })
 
 /**
@@ -245,6 +312,26 @@ const OPS = [
       const o = getOrg(ctx.deps.db, ctx.caller, ctx.orgId)
       return { id: o.id, name: o.name, kind: o.kind, role: o.role }
     },
+  }),
+  defineOp({
+    id: 'checklist.members.list',
+    scope: 'checklist:read',
+    summary:
+      'Los miembros de la organización del token, con su rol y cómo entraron. Sirve para traducir los ids de `mentions` a un login.',
+    input: Empty,
+    output: Type.Array(Member),
+    handler: (ctx) =>
+      listMembers(ctx.deps.db, ctx.caller, ctx.orgId).map(memberOut),
+  }),
+  defineOp({
+    id: 'checklist.invitations.list',
+    scope: 'checklist:read',
+    summary:
+      'Las invitaciones vigentes de la organización del token. Solo para `owner` o `admin`: a los demás les responde `FORBIDDEN`.',
+    input: Empty,
+    output: Type.Array(Invitation),
+    handler: (ctx) =>
+      listInvitations(ctx.deps.db, ctx.caller, ctx.orgId).map(invitationOut),
   }),
   defineOp({
     id: 'checklist.lists.list',
