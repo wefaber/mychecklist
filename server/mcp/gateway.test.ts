@@ -128,6 +128,44 @@ describe('detrás del gateway (ADR 0013)', () => {
     ).toBe(401)
   })
 
+  test('sin WCM_GATEWAY_SECRET la llamada se rechaza y el log dice qué falta', async () => {
+    const logged: string[] = []
+    const quiet = console.error
+    console.error = (...args: unknown[]) => void logged.push(args.join(' '))
+    try {
+      const w = await world()
+      const { secret } = w.token(w.a.userId, w.orgA, 'write')
+      const out = await viaGateway(w, {
+        secret: SECRET,
+        token: secret,
+        code: 'return 1',
+      })
+      expect(out.status).toBe(401)
+      expect(logged.join('\n')).toContain('WCM_GATEWAY_SECRET')
+    } finally {
+      console.error = quiet
+    }
+  })
+
+  test('una firma que no verifica deja en el log que fue la firma y no el token', async () => {
+    const logged: string[] = []
+    const quiet = console.error
+    console.error = (...args: unknown[]) => void logged.push(args.join(' '))
+    try {
+      const w = await world({ gatewaySecret: SECRET })
+      const { secret } = w.token(w.a.userId, w.orgA, 'write')
+      const out = await viaGateway(w, {
+        secret: 'otra-clave-otra-clave-otra-clave-00',
+        token: secret,
+        code: 'return 1',
+      })
+      expect(out.status).toBe(401)
+      expect(logged.join('\n')).toContain('signature did not verify')
+    } finally {
+      console.error = quiet
+    }
+  })
+
   test('un hash desconocido, revocado o de otra puerta no entra', async () => {
     const w = await world({ gatewaySecret: SECRET })
     const call = (token: string, ingress?: 'public' | 'tailnet') =>

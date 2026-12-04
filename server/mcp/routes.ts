@@ -86,12 +86,22 @@ export function codemodeRoutes(opts: Options) {
         )
       // Detrás del gateway (ADR 0013): identidad firmada con la clave compartida; el token del agente nunca llega.
       if (request.headers.get('x-wcm-via') === 'gateway') {
-        if (!opts.config.gatewaySecret) return null
+        if (!opts.config.gatewaySecret) {
+          console.error(
+            'codemode identity: WCM_GATEWAY_SECRET is not configured, so every call with x-wcm-via: gateway is refused',
+          )
+          return null
+        }
         const id = await verifyIdentity(
           opts.config.gatewaySecret,
           request.headers,
         )
-        if (!id) return null
+        if (!id) {
+          console.error(
+            'codemode identity: the gateway signature did not verify (another WCM_GATEWAY_SECRET, a timestamp more than 60 s off, or missing x-wcm-* headers)',
+          )
+          return null
+        }
         const token = findApiTokenByHash(
           opts.db,
           id.tokenHash,
