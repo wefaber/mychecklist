@@ -16,6 +16,38 @@
       }
     },
     {
+      "id": "checklist.members.list",
+      "scope": "checklist:read",
+      "summary": "Los miembros de la organización del token, con su rol y cómo entraron. Sirve para traducir los ids de `mentions` a un login.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Member"
+        }
+      }
+    },
+    {
+      "id": "checklist.invitations.list",
+      "scope": "checklist:read",
+      "summary": "Las invitaciones vigentes de la organización del token. Solo para `owner` o `admin`: a los demás les responde `FORBIDDEN`.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Invitation"
+        }
+      }
+    },
+    {
       "id": "checklist.lists.list",
       "scope": "checklist:read",
       "summary": "Las listas vivas, en orden.",
@@ -876,6 +908,131 @@
               "type": "string"
             }
           ]
+        }
+      }
+    },
+    "Member": {
+      "description": "Quien está en la organización del token.",
+      "type": "object",
+      "required": [
+        "userId",
+        "login",
+        "name",
+        "avatarUrl",
+        "role",
+        "source",
+        "joinedAt"
+      ],
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avatarUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "anyOf": [
+            {
+              "const": "owner",
+              "type": "string"
+            },
+            {
+              "const": "admin",
+              "type": "string"
+            },
+            {
+              "const": "member",
+              "type": "string"
+            }
+          ]
+        },
+        "source": {
+          "description": "`github`: entró por el vínculo con una org de GitHub y el sync lo mantiene; `manual`: invitado o creador.",
+          "anyOf": [
+            {
+              "const": "manual",
+              "type": "string"
+            },
+            {
+              "const": "github",
+              "type": "string"
+            }
+          ]
+        },
+        "joinedAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        }
+      }
+    },
+    "Invitation": {
+      "description": "Una invitación vigente de la organización.",
+      "type": "object",
+      "required": [
+        "id",
+        "login",
+        "role",
+        "invitedBy",
+        "createdAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "const": "admin",
+              "type": "string"
+            },
+            {
+              "const": "member",
+              "type": "string"
+            }
+          ]
+        },
+        "invitedBy": {
+          "description": "Login de quien invitó, si todavía existe.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        },
+        "expiresAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
         }
       }
     }
