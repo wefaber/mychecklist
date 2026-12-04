@@ -2,22 +2,35 @@
 
 ## El rechazo de la identidad del gateway queda mudo en el log
 
-Reporte de Faku mientras conectaba el gateway (`mcp.wefaber.net`) como MCP: las dos herramientas del gateway cargan
-(`search` devuelve el spec con las operaciones `checklist.*`), pero todo `execute` falla con
-`HOST_ERROR: checklist rejected the gateway`. El producto no dejaba rastro: `auth` devolvía `null` en las dos ramas y
-el `401 UNAUTHENTICATED` salía sin una línea en journald, así que desde afuera no se distingue "falta la clave" de
-"la clave no coincide" ni de "el reloj está corrido".
+Reporte de Faku mientras conectaba el gateway (`mcp.wefaber.net`) como MCP: el catálogo carga (`search` devuelve las
+operaciones `checklist.*`) y todo `execute` falla con `HOST_ERROR: checklist rejected the gateway`. El producto devolvía
+`null` en las tres ramas de la autenticación sin una línea en journald, así que desde afuera no se distingue "falta la
+clave" de "la clave no coincide" ni de "el token no está registrado acá".
 
-Diagnóstico (ADR 0013, `deploy/README.md`): el gateway no arranca sin `WCM_GATEWAY_SECRET` (`loadConfig` tira si tiene
-menos de 32 caracteres) y firma con esa clave, así que la que rechaza es el producto — porque no tiene la variable o
-tiene otra. Encaja con el pendiente de `docs/fixes-2026-11-09-v0.13.0`: la variable todavía no se cargó en
-`~/deploy/env/mychecklist.env`. `@wefaber/codemode-mcp` es 0.4.0 en los dos lados, así que no hay desfasaje de firma.
+- [x] Rutas: las dos ramas de identidad del gateway en `server/mcp/routes.ts` dejan una línea en `console.error`
+      (journald) que nombra la causa — `WCM_GATEWAY_SECRET` sin configurar, o firma que no verifica (otra clave, más de
+      60 s de desfase o headers `x-wcm-*` incompletos) — sin filtrar la clave ni el token.
+- [x] Tests: `server/mcp/gateway.test.ts` cubre las dos líneas.
 
-- [x] Rutas: las dos ramas del gateway en `server/mcp/routes.ts` dejan una línea en `console.error` (journald) que
-      nombra la causa — `WCM_GATEWAY_SECRET` sin configurar, o firma que no verifica (otra clave, más de 60 s de
-      diferencia, o headers `x-wcm-*` incompletos) — sin filtrar la clave ni el token.
-- [x] Tests: `server/mcp/gateway.test.ts` cubre las dos líneas (sin clave configurada; firma con otra clave).
-- [ ] Ops (Faku o Ether en el VPS, no se hace desde el PR): cargar en `~/deploy/env/mychecklist.env` la misma
-      `WCM_GATEWAY_SECRET` que usa el gateway (`openssl rand -hex 32` o la que ya está en
-      `~/deploy/env/codemode-gateway.env`), reiniciar los slots y verificar un `execute` por el gateway contra
-      `https://checklist.wefaber.net`.
+## Diagnóstico (sin cambios de código): el 401 era el token, no la firma
+
+En el host, con las dos variables a la vista: `WCM_GATEWAY_SECRET` está cargada en `~/deploy/env/codemode-gateway.env`
+y en `~/deploy/env/mychecklist.env`, y los dos valores son iguales (44 caracteres). El `identity.ts` que tiene
+instalado el producto es idéntico al del repo de codemode (los dos 0.4.0), así que tampoco había desfasaje de firma.
+
+La causa real: los tokens del gateway y los del producto eran conjuntos disjuntos. El gateway tenía un token vigente
+`Capy (MCP mychecklist)` (`e4fd46ff`) que el producto no conocía en `api_tokens`, y el producto tenía tokens (`Claude
+ONE`, `Astra Dev`) que el gateway no tenía importados. Con `x-wcm-via: gateway` el producto resuelve
+`api_tokens.token_sha256` por el hash que firma el gateway (ADR 0013), no encuentra la fila y responde `401`: el mismo
+`HOST_ERROR` que una firma mala.
+
+- [x] Ops en el VPS (`hermes`, 2026-12-04): token `Capy (gateway)` creado con el servicio del propio producto
+      (`createApiToken`, `write`, `public`, sin vencimiento, id `01M8ZKJ2HX6DZSTRTZKMWQ9FV1`); importado en el gateway
+      con `token import --label "Capy (MCP mychecklist)" --scopes checklist:read,checklist:write` (hash `9928628f`).
+- [x] Verificado de punta a punta: `POST https://mcp.wefaber.net/codemode/execute` con ese token ejecuta
+      `codemode.checklist.lists.list({})` y devuelve las dos listas; `codemode_runs` guarda la corrida ligada al token
+      nuevo y a la etiqueta del gateway.
+- [x] Revocados en el gateway los dos tokens huérfanos que ningún producto podía resolver (`5cdd6b10` admin y
+      `e4fd46ff`, el que estaba pegado en Capy).
+- [ ] Faku: pegar en la credencial de WeFaber MCP en Capy el token nuevo — está en
+      `~/deploy/state/mychecklist/capy-gateway-token.txt` (600) en el VPS — y borrar ese archivo después.
