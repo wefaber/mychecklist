@@ -9,11 +9,13 @@ import type { Limits } from '@wefaber/codemode'
 import { Elysia } from 'elysia'
 import type { Config } from '../config'
 import {
+  apiTokenHashExists,
   findApiToken,
   findApiTokenByHash,
   touchApiToken,
   type TokenMode,
 } from '../db/tokens'
+import { findUserId, personalOrgIdFor } from '../db/accounts'
 import { insertCodemodeRun } from '../db/runs'
 import type { Bus } from '../events'
 import type { Ingress } from '../ingress'
@@ -39,14 +41,44 @@ const INSTRUCTIONS =
   'archivos; hasta 50 llamadas y 5 segundos por ejecución.'
 
 /**
- * Los scopes que vale una llamada del gateway: lo que el gateway le dio al token (que puede cubrir otros productos)
- * recortado por el modo del token de MyChecklist. El gateway nunca amplía lo que el token ya podía acá.
+ * Los scopes que vale una llamada del gateway, `admin` y `write` incluyendo los de abajo. `ceiling` es el modo del
+ * token `mck_` cuando acá existe uno: el gateway no amplía lo que ese token ya podía, aunque el hash no importe.
  */
-export function gatewayScopes(mode: TokenMode, granted: string[]): string[] {
-  const read =
-    granted.includes('checklist:read') || granted.includes('checklist:write')
-  const write = mode === 'write' && granted.includes('checklist:write')
-  return write ? scopesFor('write') : read ? scopesFor('read') : []
+export function gatewayScopes(
+  granted: string[],
+  ceiling?: TokenMode,
+): string[] {
+  const write = granted.some(
+    (scope) => scope === 'checklist:write' || scope === 'checklist:admin',
+  )
+  const read = write || granted.includes('checklist:read')
+  if (!read) return []
+  if (ceiling === 'read') return scopesFor('read')
+  return write ? scopesFor('write') : scopesFor('read')
+}
+
+type Owner = { userId: string; orgId: string }
+
+/** Una resolución por base: `WCM_GATEWAY_USER` no cambia mientras el proceso vive. */
+const ownerCache = new WeakMap<object, Map<string, Owner | null>>()
+
+/**
+ * De quién son los datos cuando el token del gateway no es un `mck_` de este nodo (ADR 0013): la cuenta que eligió el
+ * operador en `WCM_GATEWAY_USER` (id o login de GitHub) y su org personal, o `WCM_GATEWAY_ORG` si la fijó.
+ */
+function gatewayOwner(opts: Options): Owner | null {
+  const who = opts.config.gatewayUser
+  if (!who) return null
+  const key = `${who}|${opts.config.gatewayOrg ?? ''}`
+  let memo = ownerCache.get(opts.db)
+  if (!memo) ownerCache.set(opts.db, (memo = new Map()))
+  if (!memo.has(key)) {
+    const userId = findUserId(opts.db, who)
+    const orgId =
+      opts.config.gatewayOrg ?? (userId ? personalOrgIdFor(opts.db, userId) : null)
+    memo.set(key, userId && orgId ? { userId, orgId } : null)
+  }
+  return memo.get(key)!
 }
 
 const refused = (status: number, code: string, message: string) =>
@@ -56,7 +88,8 @@ const refused = (status: number, code: string, message: string) =>
  * `/codemode/search`, `/codemode/execute` y `/mcp` (ADR 0002, 0007 y 0010): el transporte, el sandbox y el límite
  * vienen de `@wefaber/codemode*`; acá solo se resuelve quién llama. Autentican con `Authorization: Bearer mck_...`: el
  * token da el usuario, la org y la puerta, y nunca una cookie. Un `Origin` de navegador que no sea uno de los dos
- * propios no entra; un agente no manda `Origin`.
+ * propios no entra; un agente no manda `Origin`. Detrás del gateway la identidad viene firmada y un token nuevo (que
+ * no existe acá) actúa como `WCM_GATEWAY_USER`.
  */
 export function codemodeRoutes(opts: Options) {
   const handler = createWcmHandler<OpContext>({
@@ -102,33 +135,45 @@ export function codemodeRoutes(opts: Options) {
           )
           return null
         }
+        // Un `mck_` importado sigue mandando: dice de quién son los datos y hasta dónde llega.
         const token = findApiTokenByHash(
           opts.db,
           id.tokenHash,
           opts.ingress,
           opts.now(),
         )
-        if (!token) return null
-        const scopes = gatewayScopes(token.mode, id.scopes)
+        // Revocado, vencido o de otra puerta: el hash es de acá, así que no cae en la cuenta del nodo.
+        if (!token && apiTokenHashExists(opts.db, id.tokenHash)) return null
+        const scopes = gatewayScopes(id.scopes, token?.mode)
         if (scopes.length === 0)
           return refused(
             403,
             'FORBIDDEN',
             'El token no tiene acceso a checklist',
           )
-        touchApiToken(opts.db, token, opts.now())
+        // Sin token importado, la cuenta del nodo.
+        const owner = token
+          ? { userId: token.userId, orgId: token.orgId }
+          : gatewayOwner(opts)
+        if (!owner)
+          return refused(
+            503,
+            'HOST_ERROR',
+            'Este nodo no sabe de quién son los datos: falta WCM_GATEWAY_USER',
+          )
+        if (token) touchApiToken(opts.db, token, opts.now())
         return {
-          tokenId: token.id,
+          tokenId: token?.id ?? id.tokenHash,
           scopes,
-          label: id.label ?? token.name,
+          label: id.label ?? token?.name ?? 'gateway',
           ctx: {
             deps: { db: opts.db, bus: opts.bus },
             caller: {
-              userId: token.userId,
-              ingress: token.ingress,
+              userId: owner.userId,
+              ingress: token?.ingress ?? opts.ingress,
               via: 'mcp' as const,
             },
-            orgId: token.orgId,
+            orgId: owner.orgId,
           },
         }
       }

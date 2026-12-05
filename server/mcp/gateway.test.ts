@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { signIdentity } from '@wefaber/codemode-mcp'
 import { sha256Hex } from '../auth/crypto'
+import { alice } from '../testing'
 import { gatewayScopes } from './routes'
 import { world } from './testing'
 
@@ -170,7 +171,8 @@ describe('detrás del gateway (ADR 0013)', () => {
     const w = await world({ gatewaySecret: SECRET })
     const call = (token: string, ingress?: 'public' | 'tailnet') =>
       viaGateway(w, { secret: SECRET, token, code: 'return 1', ingress })
-    expect((await call('mck_nunca-importado')).status).toBe(401)
+    // Nunca importado: no entra por sí mismo. Sin `WCM_GATEWAY_USER` el nodo no sabe de quién son los datos.
+    expect((await call('mck_nunca-importado')).status).toBe(503)
 
     const { secret, token } = w.token(w.a.userId, w.orgA, 'write')
     expect((await call(secret)).status).toBe(200)
@@ -239,21 +241,68 @@ describe('detrás del gateway (ADR 0013)', () => {
   })
 })
 
+describe('un token del gateway que este nodo no conoce (ADR 0013)', () => {
+  test('actúa como la cuenta configurada en WCM_GATEWAY_USER', async () => {
+    const w = await world({ gatewaySecret: SECRET, gatewayUser: alice.login })
+    const out = await viaGateway(w, {
+      secret: SECRET,
+      token: 'wcm_7f3d9c0a1b2e4d5f6a7b8c9d0e1f2a3b',
+      code: CREATE,
+    })
+    expect(out.status).toBe(200)
+    expect(out.body.result).toEqual({ list: 'Desde el gateway', item: 'uno' })
+    // Escribe en la org de esa cuenta: la otra persona no ve nada.
+    const other = w.token(w.b.userId, w.orgB, 'write')
+    const theirs = await viaGateway(w, {
+      secret: SECRET,
+      token: other.secret,
+      code: `return await codemode.checklist.lists.list()`,
+    })
+    expect(theirs.body.result).toEqual([])
+  })
+
+  test('los scopes del gateway siguen siendo el techo', async () => {
+    const w = await world({ gatewaySecret: SECRET, gatewayUser: alice.login })
+    const out = await viaGateway(w, {
+      secret: SECRET,
+      token: 'wcm_7f3d9c0a1b2e4d5f6a7b8c9d0e1f2a3b',
+      scopes: ['checklist:read'],
+      code: `return await codemode.checklist.lists.create({ name: 'no' })`,
+    })
+    expect(out.body.ok).toBe(false)
+  })
+
+  test('sin WCM_GATEWAY_USER el nodo dice que no sabe de quién son los datos', async () => {
+    const w = await world({ gatewaySecret: SECRET })
+    const out = await viaGateway(w, {
+      secret: SECRET,
+      token: 'wcm_7f3d9c0a1b2e4d5f6a7b8c9d0e1f2a3b',
+      code: `return await codemode.checklist.lists.list()`,
+    })
+    expect(out.status).toBe(503)
+    expect(out.body.error.code).toBe('HOST_ERROR')
+  })
+})
+
 describe('gatewayScopes', () => {
-  test('intersección entre el modo del token y lo que el gateway otorga', () => {
-    expect(gatewayScopes('write', ['checklist:write'])).toEqual([
-      'checklist:write',
-    ])
-    expect(gatewayScopes('write', ['checklist:read'])).toEqual([
+  test('lo que el gateway otorga, y nada más: admin y write incluyen los de abajo', () => {
+    expect(gatewayScopes(['checklist:write'])).toEqual(['checklist:write'])
+    expect(gatewayScopes(['checklist:admin'])).toEqual(['checklist:write'])
+    expect(gatewayScopes(['checklist:read'])).toEqual(['checklist:read'])
+    expect(gatewayScopes(['checklist:read', 'wegraph:write'])).toEqual([
       'checklist:read',
     ])
-    expect(gatewayScopes('read', ['checklist:write'])).toEqual([
+    expect(gatewayScopes(['wegraph:read'])).toEqual([])
+    expect(gatewayScopes([])).toEqual([])
+  })
+
+  test('el modo de un token mck_ que sí existe es el techo', () => {
+    expect(gatewayScopes(['checklist:write'], 'read')).toEqual([
       'checklist:read',
     ])
-    expect(gatewayScopes('read', ['checklist:read', 'wegraph:write'])).toEqual([
+    expect(gatewayScopes(['checklist:read'], 'write')).toEqual([
       'checklist:read',
     ])
-    expect(gatewayScopes('write', ['wegraph:read'])).toEqual([])
-    expect(gatewayScopes('write', [])).toEqual([])
+    expect(gatewayScopes(['wegraph:write'], 'write')).toEqual([])
   })
 })

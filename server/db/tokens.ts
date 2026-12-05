@@ -125,6 +125,17 @@ export function findApiTokenByHash(
   return row ? toRow(row) : null
 }
 
+/** Si el hash existe acá, en cualquier puerta y estado: importado y después revocado no deja de ser de este nodo. */
+export function apiTokenHashExists(db: Database, hash: string): boolean {
+  return (
+    db
+      .query<{ one: number }, [string]>(
+        'SELECT 1 AS one FROM api_tokens WHERE token_sha256 = ? LIMIT 1',
+      )
+      .get(hash) !== null
+  )
+}
+
 export function touchApiToken(db: Database, row: ApiTokenRow, now: number) {
   if (row.lastUsedAt !== null && now - row.lastUsedAt < TOUCH_EVERY_MS) return
   db.query('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(
