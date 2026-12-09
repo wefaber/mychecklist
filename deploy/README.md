@@ -32,6 +32,8 @@ systemd.
    | `GITHUB_APP_ID`                            | Id de la GitHub App (Settings › Developer settings › GitHub Apps › _About_). Links a GitHub (ADR 0006). |
    | `GITHUB_APP_PRIVATE_KEY`                   | Clave privada de la App (`.pem`), con los saltos de línea como `\n` literales en una sola línea.        |
    | `WCM_GATEWAY_SECRET`                       | Clave HMAC compartida con el gateway de Code Mode (32+ caracteres, ADR 0013). Opcional.                 |
+   | `WCM_GATEWAY_USER`                         | Cuenta del nodo para tokens del gateway no importados acá (id o login). Opcional.                       |
+   | `WCM_GATEWAY_ORG`                          | Org de esa cuenta si no es la personal. Opcional.                                                       |
 
    `WCM_GATEWAY_SECRET` es la misma que usa el gateway (`openssl rand -hex 32`). Sin ella el producto rechaza toda llamada
    que venga firmada por el gateway y los tokens `mck_` siguen entrando directo. Alta del producto en el gateway, en el
@@ -43,7 +45,10 @@ systemd.
    ```
 
    El `spec.json` sale de `bun run gen` (`server/mcp/generated/spec.json`). Después se verifica contra el dominio real:
-   un `execute` por el gateway debe crear y leer una lista.
+   un `execute` por el gateway debe crear y leer una lista. Un token nuevo para un agente del gateway se emite en el
+   host que tiene la base con `bun scripts/create-agent-token.ts --user <login|id> --name <nombre>` (puerta `public`
+   por defecto; imprime el secreto una sola vez) y se encadena a `token provision --ingress public` en el gateway
+   (ADR 0013).
 
    `GITHUB_APP_ID` y `GITHUB_APP_PRIVATE_KEY` son opcionales y van juntas: con ellas el servidor firma un JWT de la App y
    consulta lo público con un token de instalación de solo lectura (permisos _Issues_ y _Pull requests_: _Read_). La App

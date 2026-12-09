@@ -19,9 +19,17 @@ export async function world(
     limiter?: Limiter
     /** Clave del gateway: sin ella las llamadas con identidad del gateway se rechazan. */
     gatewaySecret?: string
+    /** La cuenta del nodo para los tokens del gateway que acá no existen. */
+    gatewayUser?: string
+    gatewayOrg?: string
   } = {},
 ) {
-  const cfg = { ...config, gatewaySecret: opts.gatewaySecret ?? null }
+  const cfg = {
+    ...config,
+    gatewaySecret: opts.gatewaySecret ?? null,
+    gatewayUser: opts.gatewayUser ?? null,
+    gatewayOrg: opts.gatewayOrg ?? null,
+  }
   const ctx = setupServer()
   const a = await loginAs(ctx.db, alice, 'public')
   const b = await loginAs(ctx.db, bob, 'public')

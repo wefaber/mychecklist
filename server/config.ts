@@ -17,6 +17,13 @@ export type Config = {
    * con identidad del gateway se rechazan (ADR 0013); los tokens `mck_` siguen entrando directo.
    */
   gatewaySecret: string | null
+  /**
+   * La cuenta de este nodo para las llamadas del gateway cuyo token no es un `mck_` de acá (`WCM_GATEWAY_USER`, id o
+   * login). Sin ella sólo entran los tokens importados.
+   */
+  gatewayUser: string | null
+  /** La org de esa cuenta, si no es su org personal (`WCM_GATEWAY_ORG`). */
+  gatewayOrg: string | null
   /** Solo desarrollo: habilita `GET /auth/dev` (sesión de prueba sin GitHub). Nunca en producción. */
   devLogin: boolean
 }
@@ -66,6 +73,8 @@ export function loadConfig(
           }
         : null,
     gatewaySecret: gatewaySecret(env.WCM_GATEWAY_SECRET),
+    gatewayUser: env.WCM_GATEWAY_USER?.trim() || null,
+    gatewayOrg: env.WCM_GATEWAY_ORG?.trim() || null,
     tokenKey: env.MYCHECKLIST_TOKEN_KEY
       ? decodeKey(env.MYCHECKLIST_TOKEN_KEY)
       : null,
