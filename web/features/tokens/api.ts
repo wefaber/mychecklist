@@ -3,11 +3,13 @@ import { gql } from '../../lib/graphql'
 
 export type TokenMode = 'read' | 'write'
 export type TokenExpiry = 'DAYS_30' | 'DAYS_90' | 'DAYS_365' | 'NEVER'
+export type TokenIngress = 'public' | 'tailnet'
 
 export type ApiToken = {
   id: string
   name: string
   mode: TokenMode
+  ingress: TokenIngress
   hint: string
   createdAt: string
   lastUsedAt: string | null
@@ -15,7 +17,8 @@ export type ApiToken = {
   revokedAt: string | null
 }
 
-const TOKEN = 'id name mode hint createdAt lastUsedAt expiresAt revokedAt'
+const TOKEN =
+  'id name mode ingress hint createdAt lastUsedAt expiresAt revokedAt'
 
 const key = (orgId: string) => ['api-tokens', orgId] as const
 

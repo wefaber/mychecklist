@@ -178,6 +178,7 @@ export function buildSchema() {
       id: t.exposeID('id'),
       name: t.exposeString('name'),
       mode: t.field({ type: TokenMode, resolve: (k) => k.mode }),
+      ingress: t.field({ type: IngressEnum, resolve: (k) => k.ingress }),
       hint: t.exposeString('hint'),
       createdAt: t.string({ resolve: (k) => iso(k.createdAt)! }),
       lastUsedAt: t.string({

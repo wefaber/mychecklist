@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { signIdentity } from '@wefaber/codemode-mcp'
+import { createAgentToken } from '../../scripts/create-agent-token'
 import { sha256Hex } from '../auth/crypto'
 import { alice } from '../testing'
 import { gatewayScopes } from './routes'
@@ -185,6 +186,98 @@ describe('detrás del gateway (ADR 0013)', () => {
     const tail = w.token(w.a.userId, w.orgA, 'write', 'tailnet')
     expect((await call(tail.secret, 'public')).status).toBe(401)
     expect((await call(tail.secret, 'tailnet')).status).toBe(200)
+  })
+
+  test('un token conocido de la tailnet por el listener público: 401 y el log nombra la puerta, sin filtrar el hash', async () => {
+    const logged: string[] = []
+    const quiet = console.error
+    console.error = (...args: unknown[]) => void logged.push(args.join(' '))
+    try {
+      const w = await world({ gatewaySecret: SECRET })
+      const tail = w.token(w.a.userId, w.orgA, 'write', 'tailnet')
+      const out = await viaGateway(w, {
+        secret: SECRET,
+        token: tail.secret,
+        code: 'return 1',
+        ingress: 'public',
+      })
+      expect(out.status).toBe(401)
+      const log = logged.join('\n')
+      expect(log).toContain('ingress mismatch (stored=tailnet arrival=public)')
+      expect(log).toContain(sha256Hex(tail.secret).slice(0, 8))
+      expect(log).not.toContain(sha256Hex(tail.secret))
+      expect(log).not.toContain(tail.secret)
+    } finally {
+      console.error = quiet
+    }
+  })
+
+  test('un token conocido revocado o vencido: 401 y el log distingue la causa', async () => {
+    const logged: string[] = []
+    const quiet = console.error
+    console.error = (...args: unknown[]) => void logged.push(args.join(' '))
+    try {
+      const w = await world({ gatewaySecret: SECRET })
+      const revoked = w.token(w.a.userId, w.orgA, 'write')
+      w.db
+        .query('UPDATE api_tokens SET revoked_at = ? WHERE id = ?')
+        .run(Date.now(), revoked.token.id)
+      expect(
+        (
+          await viaGateway(w, {
+            secret: SECRET,
+            token: revoked.secret,
+            code: 'return 1',
+          })
+        ).status,
+      ).toBe(401)
+
+      const expired = w.token(w.a.userId, w.orgA, 'write')
+      w.db
+        .query('UPDATE api_tokens SET expires_at = ? WHERE id = ?')
+        .run(Date.now() - 1_000, expired.token.id)
+      expect(
+        (
+          await viaGateway(w, {
+            secret: SECRET,
+            token: expired.secret,
+            code: 'return 1',
+          })
+        ).status,
+      ).toBe(401)
+
+      const log = logged.join('\n')
+      expect(log).toContain('refused: revoked')
+      expect(log).toContain('refused: expired')
+      expect(log).not.toContain(sha256Hex(revoked.secret))
+      expect(log).not.toContain(sha256Hex(expired.secret))
+    } finally {
+      console.error = quiet
+    }
+  })
+
+  test('un token emitido por el script de operador (public): entra por el gateway y no por el listener de la tailnet', async () => {
+    const w = await world({ gatewaySecret: SECRET })
+    const made = createAgentToken(w.db, {
+      user: w.a.userId,
+      org: w.orgA,
+      ingress: 'public',
+      mode: 'write',
+      name: 'script agent',
+      expiresInDays: 90,
+    })
+    expect(made.row.ingress).toBe('public')
+    const out = await viaGateway(w, {
+      secret: SECRET,
+      token: made.secret,
+      code: 'return 1',
+    })
+    expect(out.status).toBe(200)
+    // Directo: vale en el listener público y no en el de la tailnet (ADR 0001).
+    expect((await w.exec(made.secret, 'return 1')).status).toBe(200)
+    expect(
+      (await w.exec(made.secret, 'return 1', 'execute', 'tailnet')).status,
+    ).toBe(401)
   })
 
   test('un scope de otro producto solo no alcanza', async () => {
