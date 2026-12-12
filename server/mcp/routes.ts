@@ -75,7 +75,8 @@ function gatewayOwner(opts: Options): Owner | null {
   if (!memo.has(key)) {
     const userId = findUserId(opts.db, who)
     const orgId =
-      opts.config.gatewayOrg ?? (userId ? personalOrgIdFor(opts.db, userId) : null)
+      opts.config.gatewayOrg ??
+      (userId ? personalOrgIdFor(opts.db, userId) : null)
     memo.set(key, userId && orgId ? { userId, orgId } : null)
   }
   return memo.get(key)!
