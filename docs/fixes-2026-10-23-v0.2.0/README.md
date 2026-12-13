@@ -26,5 +26,5 @@ Hallazgos y pendientes de la etapa de login, sesiones, org personal, dos listene
 - [ ] Crear la GitHub App con los dos callbacks y cargar las variables de `deploy/README.md` (paso 3).
 - [ ] Definir la IP de Tailscale y el nombre del vhost de la tailnet (`deploy/nginx/mychecklist-tailnet.conf` es una
       plantilla).
-- [ ] Confirmar que los puertos 4151-4154 estén libres en el VPS antes del primer deploy.
+- [x] Puertos 4151-4154: estaban tomados por El Colectivo; MyChecklist usa 4161-4164 (ver deploy/README.md).
 - [ ] DNS de `checklist.wefaber.net` y vhost de Nginx (heredado de M0).
