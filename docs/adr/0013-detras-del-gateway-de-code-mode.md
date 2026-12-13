@@ -37,7 +37,14 @@ producto siga aplicando su propia tenencia.
   agente que firmó el gateway (`x-wcm-label`) en `agent_label`. El `runId` del gateway llega en `x-wcm-run-id` pero el
   toolkit todavía no lo pasa al hook de auditoría; queda pendiente.
 - **Operación**: `WCM_GATEWAY_SECRET` va en `~/deploy/env/mychecklist.env` (`deploy/README.md`). Alta en el gateway:
-  `catalog publish` con la URL del producto y `token import` por cada `mck_` vigente.
+  `catalog publish` con la URL del producto y `token import` por cada `mck_` vigente. Un `mck_` nuevo para el gateway
+  se emite en el host con la base vía `scripts/create-agent-token.ts --user <login|id> --name …` (puerta `public` por
+  defecto, `--ingress` para pisarla), que imprime el secreto una sola vez por stdout para encadenarlo a
+  `token provision --ingress public` (`--env-out` también lo deja en un archivo 600). Es la vía del operador:
+  `createApiToken` por GraphQL sigue atando el token a la puerta de la sesión (ADR 0007), sin override. Si el hash del
+  gateway no existe acá, la llamada actúa como `WCM_GATEWAY_USER` (su org personal, o `WCM_GATEWAY_ORG` si está fijada);
+  si existe pero está revocado, vencido o es de otra puerta, el producto responde 401 y el log nombra la causa con el
+  prefijo del hash.
 
 ## Consecuencias
 

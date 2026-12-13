@@ -125,6 +125,22 @@ export function findApiTokenByHash(
   return row ? toRow(row) : null
 }
 
+/**
+ * La fila de ese hash en cualquier estado: para nombrar la causa de un rechazo (revocado, vencido o de otra
+ * puerta) sin filtrar nada más. Un hash importado y después revocado no deja de ser de este nodo.
+ */
+export function findApiTokenByHashAnyState(
+  db: Database,
+  hash: string,
+): ApiTokenRow | null {
+  const row = db
+    .query<Raw, [string]>(
+      `SELECT ${COLUMNS} FROM api_tokens WHERE token_sha256 = ?`,
+    )
+    .get(hash)
+  return row ? toRow(row) : null
+}
+
 /** Si el hash existe acá, en cualquier puerta y estado: importado y después revocado no deja de ser de este nodo. */
 export function apiTokenHashExists(db: Database, hash: string): boolean {
   return (

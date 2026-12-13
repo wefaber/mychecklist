@@ -187,7 +187,7 @@ describe('Code Mode: autenticación y alcance del token', () => {
 
 describe('tokens por GraphQL', () => {
   const CREATE = `mutation($o: ID!, $n: String!, $m: TokenMode!, $e: TokenExpiry) {
-    createApiToken(orgId: $o, name: $n, mode: $m, expiry: $e) { secret token { id name mode hint expiresAt revokedAt } }
+    createApiToken(orgId: $o, name: $n, mode: $m, expiry: $e) { secret token { id name mode ingress hint expiresAt revokedAt } }
   }`
   const REVOKE = `mutation($o: ID!, $i: ID!) { revokeApiToken(orgId: $o, id: $i) }`
 
@@ -204,6 +204,7 @@ describe('tokens por GraphQL', () => {
     expect(token).toMatchObject({
       name: 'mi agente',
       mode: 'write',
+      ingress: 'public',
       revokedAt: null,
     })
     expect(Date.parse(token.expiresAt) - Date.now()).toBeGreaterThan(
@@ -211,7 +212,7 @@ describe('tokens por GraphQL', () => {
     )
 
     const listed = await w.gql(
-      `query($o: ID!) { org(id: $o) { apiTokens { id name hint lastUsedAt } } }`,
+      `query($o: ID!) { org(id: $o) { apiTokens { id name ingress hint lastUsedAt } } }`,
       w.a.cookie,
       { o: w.orgA },
     )
@@ -220,6 +221,7 @@ describe('tokens por GraphQL', () => {
       {
         id: token.id,
         name: 'mi agente',
+        ingress: 'public',
         hint: secret.slice(-4),
         lastUsedAt: null,
       },

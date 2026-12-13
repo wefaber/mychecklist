@@ -251,6 +251,8 @@ export const es = {
   'tokens.mode': 'Permiso',
   'tokens.modeWrite': 'Leer y escribir',
   'tokens.modeRead': 'Solo leer',
+  'tokens.ingress.public': 'Puerta pública',
+  'tokens.ingress.tailnet': 'Puerta tailnet',
   'tokens.expiry': 'Vence',
   'tokens.expiry30': 'En 30 días',
   'tokens.expiry90': 'En 90 días',

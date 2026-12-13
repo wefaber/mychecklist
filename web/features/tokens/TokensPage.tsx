@@ -261,6 +261,9 @@ function TokenRow({
       <span className="text-meta">
         {token.mode === 'write' ? t('tokens.modeWrite') : t('tokens.modeRead')}
       </span>
+      <span className="text-meta text-muted">
+        {t(`tokens.ingress.${token.ingress}`)}
+      </span>
       <span
         className={`inline-flex items-center gap-1 text-meta ${state === 'active' ? 'text-text' : 'text-muted'}`}
       >

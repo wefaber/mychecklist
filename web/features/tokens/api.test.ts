@@ -5,6 +5,7 @@ const base: ApiToken = {
   id: 'a',
   name: 'agente',
   mode: 'write',
+  ingress: 'public',
   hint: 'abcd',
   createdAt: '2026-10-01T00:00:00.000Z',
   lastUsedAt: null,

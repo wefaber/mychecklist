@@ -9,9 +9,9 @@ import type { Limits } from '@wefaber/codemode'
 import { Elysia } from 'elysia'
 import type { Config } from '../config'
 import {
-  apiTokenHashExists,
   findApiToken,
   findApiTokenByHash,
+  findApiTokenByHashAnyState,
   touchApiToken,
   type TokenMode,
 } from '../db/tokens'
@@ -143,8 +143,23 @@ export function codemodeRoutes(opts: Options) {
           opts.ingress,
           opts.now(),
         )
-        // Revocado, vencido o de otra puerta: el hash es de acá, así que no cae en la cuenta del nodo.
-        if (!token && apiTokenHashExists(opts.db, id.tokenHash)) return null
+        // Revocado, vencido o de otra puerta: el hash es de acá, así que no cae en la cuenta del nodo. El log nombra
+        // la causa con solo el prefijo del hash: un 401 mudo no distingue un token apagado de uno de la otra puerta.
+        if (!token) {
+          const known = findApiTokenByHashAnyState(opts.db, id.tokenHash)
+          if (known) {
+            const cause =
+              known.revokedAt !== null
+                ? 'revoked'
+                : known.expiresAt !== null && known.expiresAt <= opts.now()
+                  ? 'expired'
+                  : `ingress mismatch (stored=${known.ingress} arrival=${opts.ingress})`
+            console.error(
+              `codemode identity: known token hash prefix ${id.tokenHash.slice(0, 8)} refused: ${cause}`,
+            )
+            return null
+          }
+        }
         const scopes = gatewayScopes(id.scopes, token?.mode)
         if (scopes.length === 0)
           return refused(

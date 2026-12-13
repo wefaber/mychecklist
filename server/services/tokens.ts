@@ -9,6 +9,7 @@ import {
 } from '../db/tokens'
 import { openScope } from '../db/scoped'
 import { DomainError } from '../errors'
+import type { Ingress } from '../ingress'
 import type { Caller } from './types'
 import { cleanText } from './validate'
 
@@ -24,6 +25,8 @@ export type TokenView = {
   orgId: string
   name: string
   mode: TokenMode
+  /** Puerta de emisión: un token `tailnet` no sirve por el listener público ni detrás del gateway público. */
+  ingress: Ingress
   /** Últimos 4 caracteres del secreto, para reconocerlo en la lista. */
   hint: string
   createdAt: number
@@ -37,6 +40,7 @@ const view = (r: ApiTokenRow): TokenView => ({
   orgId: r.orgId,
   name: r.name,
   mode: r.mode,
+  ingress: r.ingress,
   hint: r.hint,
   createdAt: r.createdAt,
   lastUsedAt: r.lastUsedAt,
