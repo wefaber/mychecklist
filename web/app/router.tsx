@@ -8,8 +8,11 @@ import {
 import { useEffect } from 'react'
 import { useViewer } from '../features/auth/useViewer'
 import { ListPage } from '../features/lists/ListPage'
+import { TeamPage } from '../features/orgs/TeamPage'
+import { TokensPage } from '../features/tokens/TokensPage'
 import { CommandPalette } from '../features/palette/CommandPalette'
 import { ShortcutsDialog } from '../features/palette/ShortcutsDialog'
+import { TransferDialog } from '../features/transfer/TransferDialog'
 import { Toaster } from '../components/Toaster'
 import { AppLayout, Home } from './Shell'
 
@@ -20,6 +23,7 @@ function Root() {
       <Outlet />
       <CommandPalette orgId={orgId} />
       <ShortcutsDialog />
+      <TransferDialog orgId={orgId} />
       <Toaster />
     </>
   )
@@ -37,6 +41,11 @@ function ListRoute() {
     }
   }, [listId])
   return orgId ? <ListPage orgId={orgId} listId={listId} itemId={item} /> : null
+}
+
+function TokensRoute() {
+  const { orgId } = useViewer()
+  return orgId ? <TokensPage orgId={orgId} /> : null
 }
 
 const rootRoute = createRootRoute({ component: Root })
@@ -63,6 +72,18 @@ const listRoute = createRoute({
   component: ListRoute,
 })
 
+const tokensRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/ajustes/tokens',
+  component: TokensRoute,
+})
+
+const teamRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/equipo',
+  component: TeamPage,
+})
+
 /** Laboratorio de diseño: sin datos y sin sesión; se carga aparte para que axe-core no pese en la app. */
 const designRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -75,7 +96,7 @@ const designRoute = createRoute({
 
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
-    appRoute.addChildren([homeRoute, listRoute]),
+    appRoute.addChildren([homeRoute, listRoute, tokensRoute, teamRoute]),
     designRoute,
   ]),
   defaultPreload: 'intent',

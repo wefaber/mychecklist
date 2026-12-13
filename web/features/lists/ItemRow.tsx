@@ -2,11 +2,14 @@ import { IconButton, Menu, MenuItem, MenuSeparator } from '@wefaber/ui'
 import {
   ArrowDown,
   ArrowUp,
+  Copy,
   CornerDownRight,
   GripVertical,
   IndentDecrease,
   IndentIncrease,
+  Link2,
   ListPlus,
+  MessageSquareText,
   MoreHorizontal,
   Square,
   SquareCheck,
@@ -14,6 +17,8 @@ import {
 } from 'lucide-react'
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import { t } from '../../i18n'
+import { titleOf } from '@shared/title'
+import { Markdown } from '../../lib/markdown'
 import type { Item, List } from './api'
 
 export type RowActions = {
@@ -25,6 +30,8 @@ export type RowActions = {
   step(item: Item, dir: 'up' | 'down'): void
   indent(item: Item): void
   outdent(item: Item): void
+  copyId(item: Item): void
+  copyLink(item: Item): void
   keyDown(e: KeyboardEvent<HTMLElement>, item: Item): void
   dragStart(item: Item): void
   dragOver(item: Item, where: 'before' | 'after'): void
@@ -34,6 +41,7 @@ export type RowActions = {
 
 /** Una fila: casilla, texto (abre el detalle), subitems indentados y un menú con todo lo que se puede hacer. */
 export function ItemRow({
+  orgId,
   item,
   sub,
   subCount,
@@ -43,6 +51,7 @@ export function ItemRow({
   drop,
   actions: a,
 }: {
+  orgId: string
   item: Item
   sub: boolean
   subCount: number
@@ -115,10 +124,23 @@ export function ItemRow({
         className="min-w-0 flex-1 rounded-control px-1 py-1.5 text-left text-body-lg"
       >
         <span
-          className={`block whitespace-pre-wrap break-words ${item.done ? 'text-muted line-through' : 'text-text'}`}
+          className={`block ${item.done ? 'text-muted line-through' : 'text-text'}`}
         >
-          {item.text}
+          <Markdown
+            text={item.text}
+            orgId={orgId}
+            mentions={item.mentions}
+            mode="row"
+          />
         </span>
+        {item.resolution && titleOf(item.resolution) ? (
+          <span className="mt-0.5 flex items-center gap-1 text-meta text-muted">
+            <MessageSquareText aria-hidden size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">
+              {t('item.resolution', { text: titleOf(item.resolution) })}
+            </span>
+          </span>
+        ) : null}
         {subCount > 0 ? (
           <span className="mt-0.5 flex items-center gap-1 text-meta text-muted tabular-nums">
             <CornerDownRight aria-hidden size={12} />
@@ -187,6 +209,13 @@ export function ItemRow({
               {t('item.moveTo', { name: l.name })}
             </MenuItem>
           ))}
+        <MenuSeparator />
+        <MenuItem icon={<Link2 size={16} />} onSelect={() => a.copyLink(item)}>
+          {t('item.copyLink')}
+        </MenuItem>
+        <MenuItem icon={<Copy size={16} />} onSelect={() => a.copyId(item)}>
+          {t('item.copyId')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem
           destructive

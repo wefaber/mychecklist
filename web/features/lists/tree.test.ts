@@ -12,14 +12,18 @@ import {
 
 const item = (id: string, parentId: string | null = null): Item => ({
   id,
+  number: null,
+  shortId: null,
   listId: 'l',
   parentId,
   position: id,
   text: id,
   done: false,
   doneAt: null,
+  resolution: null,
   createdAt: '',
   updatedAt: '',
+  mentions: [],
 })
 
 // a (a1, a2), b, c

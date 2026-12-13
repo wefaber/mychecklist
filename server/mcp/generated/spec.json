@@ -1,0 +1,1040 @@
+{
+  "version": "1.0.0",
+  "product": "checklist",
+  "ops": [
+    {
+      "id": "checklist.org.get",
+      "scope": "checklist:read",
+      "summary": "La organización del token y el rol del usuario en ella.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "$ref": "Org"
+      }
+    },
+    {
+      "id": "checklist.members.list",
+      "scope": "checklist:read",
+      "summary": "Los miembros de la organización del token, con su rol y cómo entraron. Sirve para traducir los ids de `mentions` a un login.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Member"
+        }
+      }
+    },
+    {
+      "id": "checklist.invitations.list",
+      "scope": "checklist:read",
+      "summary": "Las invitaciones vigentes de la organización del token. Solo para `owner` o `admin`: a los demás les responde `FORBIDDEN`.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Invitation"
+        }
+      }
+    },
+    {
+      "id": "checklist.lists.list",
+      "scope": "checklist:read",
+      "summary": "Las listas vivas, en orden.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "List"
+        }
+      }
+    },
+    {
+      "id": "checklist.lists.get",
+      "scope": "checklist:read",
+      "summary": "Una lista por id.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      }
+    },
+    {
+      "id": "checklist.lists.create",
+      "scope": "checklist:write",
+      "summary": "Crea una lista. `afterId`: el item o la lista tras la que va; omitido va al final y `null` al principio.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "afterId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      }
+    },
+    {
+      "id": "checklist.lists.rename",
+      "scope": "checklist:write",
+      "summary": "Cambia el nombre de una lista.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      },
+      "verbException": "Cambia solo el nombre; `update` sugeriría que se puede cambiar cualquier campo."
+    },
+    {
+      "id": "checklist.lists.setCode",
+      "scope": "checklist:write",
+      "summary": "Cambia el código corto de una lista (2 a 8 letras mayúsculas o dígitos). Cambia el identificador de todos sus items.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "code"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "code": {
+            "minLength": 2,
+            "maxLength": 8,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      },
+      "verbException": "Cambia solo el código corto; `update` sugeriría que se puede cambiar cualquier campo."
+    },
+    {
+      "id": "checklist.lists.move",
+      "scope": "checklist:write",
+      "summary": "Mueve una lista. `afterId`: el item o la lista tras la que va; omitido va al final y `null` al principio.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "afterId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      }
+    },
+    {
+      "id": "checklist.lists.delete",
+      "scope": "checklist:write",
+      "summary": "Borra una lista (borrado lógico: `lists.restore` la devuelve).",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      }
+    },
+    {
+      "id": "checklist.lists.restore",
+      "scope": "checklist:write",
+      "summary": "Restaura una lista borrada.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "List"
+      }
+    },
+    {
+      "id": "checklist.items.list",
+      "scope": "checklist:read",
+      "summary": "Items vivos de una lista, planos y en orden (los subitems traen `parentId`). Hasta 500 por llamada; seguí con `offset`.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "listId"
+        ],
+        "properties": {
+          "listId": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "maximum": 500,
+            "type": "integer"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        }
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Item"
+        }
+      }
+    },
+    {
+      "id": "checklist.items.get",
+      "scope": "checklist:read",
+      "summary": "Un item vivo por id o por identificador corto (`AA-12`), o null si no existe.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "anyOf": [
+          {
+            "$ref": "Item"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    {
+      "id": "checklist.items.search",
+      "scope": "checklist:read",
+      "summary": "Busca items por texto en toda la organización (hasta 50).",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "first": {
+            "minimum": 1,
+            "maximum": 50,
+            "type": "integer"
+          }
+        }
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "SearchHit"
+        }
+      }
+    },
+    {
+      "id": "checklist.items.backlinks",
+      "scope": "checklist:read",
+      "summary": "Items vivos cuyo texto enlaza a este con `[[id]]`.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Mention"
+        }
+      },
+      "verbException": "Lectura de los items que enlazan a uno con `[[id]]`; no es una lista del recurso."
+    },
+    {
+      "id": "checklist.items.create",
+      "scope": "checklist:write",
+      "summary": "Crea un item en una lista (con `parentId`, un subitem). `afterId`: el item o la lista tras la que va; omitido va al final y `null` al principio.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "listId",
+          "text"
+        ],
+        "properties": {
+          "listId": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "description": "Markdown.",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "afterId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      }
+    },
+    {
+      "id": "checklist.items.updateText",
+      "scope": "checklist:write",
+      "summary": "Reemplaza el texto (Markdown) de un item.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      },
+      "verbException": "Cambia solo el texto (Markdown) y reindexa las menciones."
+    },
+    {
+      "id": "checklist.items.setDone",
+      "scope": "checklist:write",
+      "summary": "Completa o reabre un item. Al completar, `resolution` (Markdown) guarda con qué se cerró: omitida deja la que hay y en blanco la borra. Reabrir la conserva. Si el texto del item tiene casillas (`- [ ]`), todas tienen que estar marcadas para completarlo; si no, falla con `INVALID_INPUT`.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "done"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "resolution": {
+            "maxLength": 4000,
+            "description": "Solo al completar.",
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      },
+      "verbException": "Marca o desmarca como hecho; es la acción más frecuente y no es un `update` genérico."
+    },
+    {
+      "id": "checklist.items.move",
+      "scope": "checklist:write",
+      "summary": "Mueve un item (a otra lista o de padre con `listId` y `parentId`; omitidos, donde está; `parentId: null` lo pasa a primer nivel). `afterId`: el item o la lista tras la que va; omitido va al final y `null` al principio.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "afterId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listId": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      }
+    },
+    {
+      "id": "checklist.items.delete",
+      "scope": "checklist:write",
+      "summary": "Borra un item y sus subitems (borrado lógico: `items.restore` los devuelve).",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      }
+    },
+    {
+      "id": "checklist.items.restore",
+      "scope": "checklist:write",
+      "summary": "Restaura un item borrado.",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "maxLength": 40,
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "$ref": "Item"
+      }
+    },
+    {
+      "id": "checklist.activity.list",
+      "scope": "checklist:read",
+      "summary": "Los últimos cambios de la organización, los más nuevos primero (hasta 100).",
+      "input": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "first": {
+            "minimum": 1,
+            "maximum": 100,
+            "type": "integer"
+          }
+        }
+      },
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "Activity"
+        }
+      }
+    }
+  ],
+  "types": {
+    "List": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "code",
+        "open",
+        "total"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "description": "Código corto de la lista: el medio del identificador de sus items (`AA` en `AA-12`).",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "description": "Items sin completar.",
+          "type": "integer"
+        },
+        "total": {
+          "description": "Items vivos.",
+          "type": "integer"
+        }
+      }
+    },
+    "Mention": {
+      "description": "Un item enlazado con `[[id]]`.",
+      "type": "object",
+      "required": [
+        "id",
+        "shortId",
+        "listId",
+        "listName",
+        "title",
+        "done"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shortId": {
+          "description": "Identificador corto (`AA-12`, o `WF-AA-12` en una org con código); sirve donde se pide un id y como `[[AA-12]]` en un texto.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "listId": {
+          "type": "string"
+        },
+        "listName": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Item": {
+      "type": "object",
+      "required": [
+        "id",
+        "number",
+        "shortId",
+        "listId",
+        "parentId",
+        "text",
+        "done",
+        "doneAt",
+        "resolution",
+        "createdAt",
+        "updatedAt",
+        "mentions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "description": "Número del item dentro de su lista.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shortId": {
+          "description": "Identificador corto (`AA-12`, o `WF-AA-12` en una org con código); sirve donde se pide un id y como `[[AA-12]]` en un texto.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "listId": {
+          "type": "string"
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "Markdown.",
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "doneAt": {
+          "anyOf": [
+            {
+              "description": "Fecha ISO 8601.",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolution": {
+          "description": "Con qué se cerró el item (Markdown).",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        },
+        "updatedAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        },
+        "mentions": {
+          "type": "array",
+          "items": {
+            "$ref": "Mention"
+          }
+        }
+      }
+    },
+    "SearchHit": {
+      "type": "object",
+      "required": [
+        "id",
+        "shortId",
+        "listId",
+        "listName",
+        "text",
+        "done"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shortId": {
+          "description": "Identificador corto (`AA-12`, o `WF-AA-12` en una org con código); sirve donde se pide un id y como `[[AA-12]]` en un texto.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "listId": {
+          "type": "string"
+        },
+        "listName": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Activity": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "entityType",
+        "entityId",
+        "via",
+        "at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "entityType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entityId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "via": {
+          "description": "web, mcp, import o job.",
+          "type": "string"
+        },
+        "at": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        }
+      }
+    },
+    "Org": {
+      "description": "La organización del token.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "const": "personal",
+              "type": "string"
+            },
+            {
+              "const": "team",
+              "type": "string"
+            }
+          ]
+        },
+        "role": {
+          "anyOf": [
+            {
+              "const": "owner",
+              "type": "string"
+            },
+            {
+              "const": "admin",
+              "type": "string"
+            },
+            {
+              "const": "member",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "Member": {
+      "description": "Quien está en la organización del token.",
+      "type": "object",
+      "required": [
+        "userId",
+        "login",
+        "name",
+        "avatarUrl",
+        "role",
+        "source",
+        "joinedAt"
+      ],
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avatarUrl": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "anyOf": [
+            {
+              "const": "owner",
+              "type": "string"
+            },
+            {
+              "const": "admin",
+              "type": "string"
+            },
+            {
+              "const": "member",
+              "type": "string"
+            }
+          ]
+        },
+        "source": {
+          "description": "`github`: entró por el vínculo con una org de GitHub y el sync lo mantiene; `manual`: invitado o creador.",
+          "anyOf": [
+            {
+              "const": "manual",
+              "type": "string"
+            },
+            {
+              "const": "github",
+              "type": "string"
+            }
+          ]
+        },
+        "joinedAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        }
+      }
+    },
+    "Invitation": {
+      "description": "Una invitación vigente de la organización.",
+      "type": "object",
+      "required": [
+        "id",
+        "login",
+        "role",
+        "invitedBy",
+        "createdAt",
+        "expiresAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "const": "admin",
+              "type": "string"
+            },
+            {
+              "const": "member",
+              "type": "string"
+            }
+          ]
+        },
+        "invitedBy": {
+          "description": "Login de quien invitó, si todavía existe.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        },
+        "expiresAt": {
+          "description": "Fecha ISO 8601.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

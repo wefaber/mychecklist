@@ -113,6 +113,31 @@ export function createPersonalOrg(
  * Orgs del usuario visibles desde esta puerta: por el listener público solo se ven las personales (las de equipo
  * no existen para él, ADR 0001).
  */
+/**
+ * La cuenta con la que el gateway de Code Mode habla en este nodo (`WCM_GATEWAY_USER`), por id o por login: el token
+ * del agente es del gateway y su hash no existe acá.
+ */
+export function findUserId(db: Database, who: string): string | null {
+  return (
+    db
+      .query<{ id: string }, [string, string]>(
+        'SELECT id FROM users WHERE id = ? OR login = ?',
+      )
+      .get(who, who)?.id ?? null
+  )
+}
+
+/** La org personal de un usuario: la que ve un token que entra por la puerta pública. */
+export function personalOrgIdFor(db: Database, userId: string): string | null {
+  return (
+    db
+      .query<{ id: string }, [string]>(
+        'SELECT id FROM orgs WHERE personal_for = ?',
+      )
+      .get(userId)?.id ?? null
+  )
+}
+
 export function listOrgsFor(
   db: Database,
   userId: string,
@@ -148,4 +173,32 @@ export function saveGithubTokens(
     tokens.refreshExpiresAt,
     now,
   )
+}
+
+/** Tokens de GitHub del usuario tal como están guardados (cifrados), o `null` si nunca entró. */
+export function loadGithubTokens(
+  db: Database,
+  userId: string,
+): SealedTokens | null {
+  const row = db
+    .query<
+      {
+        access_enc: string
+        refresh_enc: string | null
+        access_expires_at: number | null
+        refresh_expires_at: number | null
+      },
+      [string]
+    >(
+      'SELECT access_enc, refresh_enc, access_expires_at, refresh_expires_at FROM github_tokens WHERE user_id = ?',
+    )
+    .get(userId)
+  return row
+    ? {
+        accessEnc: row.access_enc,
+        refreshEnc: row.refresh_enc,
+        accessExpiresAt: row.access_expires_at,
+        refreshExpiresAt: row.refresh_expires_at,
+      }
+    : null
 }

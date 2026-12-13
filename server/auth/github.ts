@@ -17,10 +17,27 @@ export type GithubProfile = {
   avatarUrl: string | null
 }
 
+/** Membresía activa de una persona en una org de GitHub (`billing_manager` y pendientes no cuentan). */
+export type GithubOrgMembership = {
+  orgId: number
+  login: string
+  role: 'admin' | 'member'
+}
+
 export type GithubClient = {
   authorizeUrl(state: string, redirectUri: string): string
   exchangeCode(code: string, redirectUri: string): Promise<GithubTokens>
+  /** Cambia un refresh token (de un solo uso) por un par de tokens nuevo. */
+  refresh(refreshToken: string): Promise<GithubTokens>
   fetchProfile(accessToken: string): Promise<GithubProfile>
+  /**
+   * Membresía de quien tiene el token en esa org. `null` si no es miembro activo o GitHub no la muestra (404: la App
+   * no está instalada en la org o no es miembro); cualquier otro fallo lanza, para no confundirlo con "no es miembro".
+   */
+  fetchOrgMembership(
+    accessToken: string,
+    orgLogin: string,
+  ): Promise<GithubOrgMembership | null>
 }
 
 type TokenResponse = {
@@ -43,6 +60,38 @@ export function githubClient(
   fetchFn: typeof fetch = fetch,
   now: () => number = Date.now,
 ): GithubClient {
+  /** Pide tokens al endpoint de OAuth de GitHub; canjear el código y renovar comparten el formato de respuesta. */
+  async function tokenRequest(
+    what: 'exchange' | 'refresh',
+    params: Record<string, string>,
+  ): Promise<GithubTokens> {
+    const res = await fetchFn('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        ...params,
+      }),
+    })
+    const body = (await res.json()) as TokenResponse
+    if (!res.ok || !body.access_token)
+      throw new Error(
+        `GitHub token ${what} failed: ${body.error ?? res.status}`,
+      )
+    return {
+      accessToken: body.access_token,
+      refreshToken: body.refresh_token ?? null,
+      expiresAt: body.expires_in ? now() + body.expires_in * 1000 : null,
+      refreshExpiresAt: body.refresh_token_expires_in
+        ? now() + body.refresh_token_expires_in * 1000
+        : null,
+    }
+  }
+
   return {
     authorizeUrl(state, redirectUri) {
       const url = new URL('https://github.com/login/oauth/authorize')
@@ -52,32 +101,43 @@ export function githubClient(
       return url.toString()
     },
 
-    async exchangeCode(code, redirectUri) {
-      const res = await fetchFn('https://github.com/login/oauth/access_token', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
+    exchangeCode: (code, redirectUri) =>
+      tokenRequest('exchange', { code, redirect_uri: redirectUri }),
+
+    refresh: (refreshToken) =>
+      tokenRequest('refresh', {
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      }),
+
+    async fetchOrgMembership(accessToken, orgLogin) {
+      const res = await fetchFn(
+        `https://api.github.com/user/memberships/orgs/${encodeURIComponent(orgLogin)}`,
+        {
+          headers: {
+            accept: 'application/vnd.github+json',
+            authorization: `Bearer ${accessToken}`,
+            'user-agent': 'mychecklist',
+          },
         },
-        body: JSON.stringify({
-          client_id: cfg.clientId,
-          client_secret: cfg.clientSecret,
-          code,
-          redirect_uri: redirectUri,
-        }),
-      })
-      const body = (await res.json()) as TokenResponse
-      if (!res.ok || !body.access_token)
-        throw new Error(
-          `GitHub token exchange failed: ${body.error ?? res.status}`,
-        )
+      )
+      if (res.status === 404) return null
+      if (!res.ok) throw new Error(`GitHub membership failed: ${res.status}`)
+      const body = (await res.json()) as {
+        state?: string
+        role?: string
+        organization?: { id: number; login: string }
+      }
+      if (
+        body.state !== 'active' ||
+        !body.organization ||
+        (body.role !== 'admin' && body.role !== 'member')
+      )
+        return null
       return {
-        accessToken: body.access_token,
-        refreshToken: body.refresh_token ?? null,
-        expiresAt: body.expires_in ? now() + body.expires_in * 1000 : null,
-        refreshExpiresAt: body.refresh_token_expires_in
-          ? now() + body.refresh_token_expires_in * 1000
-          : null,
+        orgId: body.organization.id,
+        login: body.organization.login,
+        role: body.role,
       }
     },
 

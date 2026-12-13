@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { Button, Chip, EmptyState, Field, Kbd, Tile } from '@wefaber/ui'
 import { ArrowLeft, LoaderCircle, ScanSearch } from 'lucide-react'
+import { githubKey } from '@shared/github'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { t } from '../../i18n'
 import type { MessageKey } from '../../i18n/es'
@@ -13,6 +15,9 @@ import {
   type Palette,
 } from '../../lib/theme'
 import type { Item, List } from '../lists/api'
+import type { GithubLink } from '../../lib/github'
+import { Markdown } from '../../lib/markdown'
+import type { Mention } from '../../lib/mentions'
 import { ItemRow, type RowActions } from '../lists/ItemRow'
 import { ThemeMenu } from '../theme/ThemeMenu'
 
@@ -26,26 +31,61 @@ type Violation = {
 
 const sample = (id: string, text: string, over: Partial<Item> = {}): Item => ({
   id,
+  number: Number(id) || null,
+  shortId: `COM-${id}`,
   listId: 'sample',
   parentId: null,
   position: id,
   text,
   done: false,
   doneAt: null,
+  resolution: null,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+  mentions: [],
   ...over,
 })
 
 const lists: List[] = [
-  { id: 'sample', name: 'Compras', position: 'a', open: 2, total: 3 },
-  { id: 'other', name: 'Casa', position: 'b', open: 0, total: 0 },
+  {
+    id: 'sample',
+    name: 'Compras',
+    code: 'COM',
+    position: 'a',
+    open: 2,
+    total: 3,
+  },
+  { id: 'other', name: 'Casa', code: 'CAS', position: 'b', open: 0, total: 0 },
+]
+
+/** Ids de mentira con forma de ULID: el servidor real nunca los ve. */
+const REF_OPEN = '01JC8Q2V3N4M5P6R7S8T9VWXYZ'
+const REF_DONE = '01JC8Q2V3N4M5P6R7S8T9VWXY0'
+const mentions: Mention[] = [
+  {
+    id: REF_OPEN,
+    shortId: 'COM-7',
+    listId: 'sample',
+    listName: 'Compras',
+    title: 'Pedir el presupuesto',
+    done: false,
+  },
+  {
+    id: REF_DONE,
+    shortId: 'COM-8',
+    listId: 'sample',
+    listName: 'Compras',
+    title: 'Llamar al contador',
+    done: true,
+  },
 ]
 
 const noop = () => {}
 const actions: RowActions = {
   toggle: noop,
   open: noop,
+  copyId: noop,
+  copyLink: noop,
   remove: noop,
   addSub: noop,
   moveTo: noop,
@@ -106,10 +146,43 @@ async function audit(palette: Palette, mode: Mode): Promise<Run> {
   }
 }
 
+/** Links de muestra a GitHub con su respuesta ya cargada: el laboratorio nunca le pregunta nada al servidor. */
+const GH_ISSUE = 'https://github.com/wefaber/mychecklist/issues/12'
+const GH_PULL = 'https://github.com/wefaber/mychecklist/pull/8'
+const GH_SAMPLES: GithubLink[] = [
+  {
+    owner: 'wefaber',
+    repo: 'mychecklist',
+    number: 12,
+    status: 'ok',
+    kind: 'issue',
+    title: 'Abrir el detalle con Enter',
+    state: 'open',
+    stale: false,
+    fetchedAt: '2026-01-01T00:00:00Z',
+  },
+  {
+    owner: 'wefaber',
+    repo: 'mychecklist',
+    number: 8,
+    status: 'ok',
+    kind: 'pull',
+    title: 'Markdown, menciones y adjuntos',
+    state: 'merged',
+    stale: false,
+    fetchedAt: '2026-01-01T00:00:00Z',
+  },
+]
+
 export function Design() {
   const theme = useTheme()
+  const client = useQueryClient()
   const [runs, setRuns] = useState<Run[]>([])
   const [busy, setBusy] = useState(false)
+  useState(() => {
+    for (const sample of GH_SAMPLES)
+      client.setQueryData(['github-link', githubKey(sample)], sample)
+  })
 
   const run = async (combos: [Palette, Mode][]) => {
     setBusy(true)
@@ -150,6 +223,7 @@ export function Design() {
           <div className="flex flex-col gap-4">
             <ul className="flex flex-col gap-0.5">
               <ItemRow
+                orgId="design"
                 item={sample('1', t('design.sampleItem'))}
                 sub={false}
                 subCount={1}
@@ -160,6 +234,7 @@ export function Design() {
                 actions={actions}
               />
               <ItemRow
+                orgId="design"
                 item={sample('2', t('design.sampleSub'), { parentId: '1' })}
                 sub
                 subCount={0}
@@ -170,6 +245,7 @@ export function Design() {
                 actions={actions}
               />
               <ItemRow
+                orgId="design"
                 item={sample('3', t('design.sampleDone'), { done: true })}
                 sub={false}
                 subCount={0}
@@ -177,6 +253,42 @@ export function Design() {
                 lists={lists}
                 dragging={false}
                 drop="after"
+                actions={actions}
+              />
+            </ul>
+            <div className="rounded-card bg-surface-2 p-3 text-body">
+              <Markdown
+                text={t('design.sampleMarkdown', {
+                  open: REF_OPEN,
+                  done: REF_DONE,
+                  issue: GH_ISSUE,
+                  pull: GH_PULL,
+                })}
+                orgId="design"
+                mentions={mentions}
+                mode="full"
+                onOpenItem={noop}
+              />
+            </div>
+            <ul className="flex flex-col gap-0.5">
+              <ItemRow
+                orgId="design"
+                item={sample(
+                  '4',
+                  t('design.sampleMarkdownRow', {
+                    open: REF_OPEN,
+                    pull: GH_PULL,
+                  }),
+                  {
+                    mentions,
+                  },
+                )}
+                sub={false}
+                subCount={0}
+                selected={false}
+                lists={lists}
+                dragging={false}
+                drop={null}
                 actions={actions}
               />
             </ul>

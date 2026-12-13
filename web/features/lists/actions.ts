@@ -1,13 +1,14 @@
+import { closeBlocker } from '@shared/checkboxes'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { t } from '../../i18n'
 import { gql, GraphQLRequestError } from '../../lib/graphql'
 import { useToast } from '../../lib/toast'
-import { keys, type Item, type List } from './api'
+import { keys, MENTION, type Item, type List } from './api'
 import { previousSibling, type Placement } from './tree'
 import { useUndoStack } from './undo'
 
-const LIST = 'id name position open total'
-const ITEM = 'id listId parentId position text done doneAt createdAt updatedAt'
+const LIST = 'id name code position open total'
+const ITEM = `id number shortId listId parentId position text done doneAt resolution createdAt updatedAt mentions { ${MENTION} }`
 
 /** Llamadas crudas al servidor, sin deshacer ni avisos: las usan las acciones y también sus inversas. */
 function raw(orgId: string) {
@@ -22,6 +23,11 @@ function raw(orgId: string) {
       gql(
         `mutation($o: ID!, $id: ID!, $n: String!) { renameList(orgId: $o, id: $id, name: $n) { id } }`,
         { ...o, id, n: name },
+      ),
+    setListCode: (id: string, code: string) =>
+      gql(
+        `mutation($o: ID!, $id: ID!, $c: String!) { setListCode(orgId: $o, id: $id, code: $c) { id } }`,
+        { ...o, id, c: code },
       ),
     moveList: (id: string, afterId: string | null) =>
       gql(
@@ -53,10 +59,11 @@ function raw(orgId: string) {
           a: place.afterId ?? null,
         },
       ).then((r) => r.createItem),
-    setDone: (id: string, done: boolean) =>
+    /** `resolution` omitida deja la que hay; texto en blanco la borra. Solo se envía al completar. */
+    setDone: (id: string, done: boolean, resolution?: string) =>
       gql(
-        `mutation($o: ID!, $id: ID!, $d: Boolean!) { setItemDone(orgId: $o, id: $id, done: $d) { id } }`,
-        { ...o, id, d: done },
+        `mutation($o: ID!, $id: ID!, $d: Boolean!, $r: String) { setItemDone(orgId: $o, id: $id, done: $d, resolution: $r) { id } }`,
+        { ...o, id, d: done, r: resolution },
       ),
     editText: (id: string, text: string) =>
       gql(
@@ -86,6 +93,7 @@ const KNOWN = new Set([
   'LIMIT_REACHED',
   'NOT_FOUND',
   'FORBIDDEN',
+  'CONFLICT',
 ])
 
 /** El mensaje del servidor ya viene en español; lo que no es un fallo del dominio sale genérico. */
@@ -98,6 +106,7 @@ export function errorText(e: unknown): string {
 function refresh(client: QueryClient, orgId: string) {
   void client.invalidateQueries({ queryKey: ['lists', orgId] })
   void client.invalidateQueries({ queryKey: ['items', orgId] })
+  void client.invalidateQueries({ queryKey: ['backlinks', orgId] })
 }
 
 /** Deshace la última acción (botón del aviso y `Mod+Z`). */
@@ -169,6 +178,16 @@ export function useActions(orgId: string) {
         )
     },
 
+    async setListCode(list: List, code: string) {
+      const ok = await attempt(() => api.setListCode(list.id, code))
+      if (ok && list.code)
+        undoable(t('undo.listCode'), t('toast.listCoded'), () =>
+          api.setListCode(list.id, list.code!),
+        )
+      else if (ok) show({ kind: 'info', text: t('toast.listCoded') })
+      return ok !== null
+    },
+
     async moveList(lists: List[], list: List, afterId: string | null) {
       const at = lists.findIndex((l) => l.id === list.id)
       const prevAfter = at > 0 ? lists[at - 1]!.id : null
@@ -207,12 +226,35 @@ export function useActions(orgId: string) {
       return item
     },
 
-    async setDone(item: Item, done: boolean) {
+    /**
+     * Completa o reabre. Al completar puede llevar la resolución (omitida deja la que hay). Deshacer reabre: la
+     * resolución se conserva, igual que al reabrir a mano.
+     */
+    async setDone(item: Item, done: boolean, resolution?: string) {
+      // Con casillas sin marcar no se completa: se avisa acá y no se pinta el cambio para después revertirlo.
+      const blocked = done && !item.done ? closeBlocker(item.text) : null
+      if (blocked) {
+        show({ kind: 'error', text: blocked })
+        return
+      }
       // Optimista: la casilla responde al instante; el servidor confirma o se revierte con el refresco.
       client.setQueryData<Item[]>(keys.items(orgId, item.listId), (old) =>
-        old?.map((i) => (i.id === item.id ? { ...i, done } : i)),
+        old?.map((i) =>
+          i.id === item.id
+            ? {
+                ...i,
+                done,
+                resolution:
+                  done && resolution !== undefined
+                    ? resolution.trim() || null
+                    : i.resolution,
+              }
+            : i,
+        ),
       )
-      const ok = await attempt(() => api.setDone(item.id, done))
+      const ok = await attempt(() =>
+        api.setDone(item.id, done, done ? resolution : undefined),
+      )
       if (ok)
         useUndoStack.getState().push({
           label: done ? t('undo.complete') : t('undo.reopen'),
@@ -221,6 +263,17 @@ export function useActions(orgId: string) {
             refresh(client, orgId)
           },
         })
+    },
+
+    /** Cambia la resolución de un item que ya está completo; deshacer restaura la anterior. */
+    async setResolution(item: Item, resolution: string) {
+      if (resolution.trim() === (item.resolution ?? '')) return true
+      const ok = await attempt(() => api.setDone(item.id, true, resolution))
+      if (ok)
+        undoable(t('undo.resolution'), t('toast.resolutionSaved'), () =>
+          api.setDone(item.id, true, item.resolution ?? ''),
+        )
+      return ok !== null
     },
 
     async editText(item: Item, text: string) {
