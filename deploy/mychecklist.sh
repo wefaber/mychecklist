@@ -55,14 +55,12 @@ preflight() { # slot
     if [[ -f $vhost ]] && grep -qs mychecklist-active.conf "$vhost"; then found=1; break; fi
   done
   [[ -n $found ]] || miss+=("5. no enabled nginx vhost includes mychecklist-active.conf (deploy/nginx/mychecklist.conf)")
-  local cmds=(
-    "/usr/bin/systemctl start mychecklist@$slot" "/usr/bin/systemctl stop mychecklist@$slot"
-    "/usr/bin/systemctl status mychecklist@$slot" "/usr/bin/systemctl reload nginx"
-    "/usr/sbin/nginx -t" "/usr/bin/tee $SNIPPET")
-  for p in "${cmds[@]}"; do
-    # shellcheck disable=SC2086 # $p is a command line, split on purpose
-    sudo -n -l $p >/dev/null 2>&1 || miss+=("6. sudoers does not allow, passwordless: sudo $p")
-  done
+  # El runner solo usa `sudo` a través de deploy-sudo: no hay reglas por comando para consultar con `sudo -n -l`.
+  # Se prueban las dos operaciones de solo lectura que el wrapper tiene que dejar pasar.
+  sudo -n /usr/bin/systemctl daemon-reload >/dev/null 2>&1 ||
+    miss+=("6. sudo no permite systemctl (falta deploy-sudo o su regla para el runner)")
+  $NGINX -t >/dev/null 2>&1 ||
+    miss+=("6. sudo no permite nginx -t (falta deploy-sudo o su regla para el runner)")
   for p in "${PORT[$slot]}" "${TPORT[$slot]}"; do
     if ! /usr/bin/systemctl is-active --quiet "mychecklist@$slot" 2>/dev/null && ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then
       miss+=("1. port $p is taken by another process: ss -ltnp 'sport = :$p'")
@@ -107,7 +105,7 @@ echo "$SHA" >"$BASE/$IDLE/REVISION"
 $SYSTEMCTL start "mychecklist@$IDLE"
 if ! wait_for "http://127.0.0.1:${PORT[$IDLE]}/ready" 30 || ! wait_for "http://127.0.0.1:${TPORT[$IDLE]}/ready" 10; then
   log "slot $IDLE never became ready; $ACTIVE stays live"
-  $SYSTEMCTL status "mychecklist@$IDLE" --no-pager -n 30 || true
+  $SYSTEMCTL status "mychecklist@$IDLE" --no-pager || true
   $SYSTEMCTL stop "mychecklist@$IDLE" || true
   exit 1
 fi
