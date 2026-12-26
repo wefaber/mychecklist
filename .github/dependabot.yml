@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    # Solo actualizaciones de seguridad (las de versión se piden a mano).
+    open-pull-requests-limit: 0
+    ignore:
+      # glib 0.20 (el fix del advisory) no es compatible con gtk 0.18, que es lo
+      # que fija tauri 2; el update fallaba en cada corrida sin poder aplicarse.
+      - dependency-name: glib
